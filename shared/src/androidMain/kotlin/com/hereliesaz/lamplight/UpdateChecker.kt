@@ -4,9 +4,9 @@ import android.content.Context
 import android.os.Build
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import java.net.HttpURLConnection
-import java.net.URL
+import com.hereliesaz.aznavrail.updates.AzUpdateChannel
+import com.hereliesaz.aznavrail.updates.AzUpdateChecker
+import com.hereliesaz.aznavrail.updates.AzGitHubFeed
 
 /**
  * How this install reached the device. Update checks must stay confined to the matching
@@ -15,21 +15,11 @@ import java.net.URL
  */
 enum class InstallSource { GOOGLE_PLAY, OTHER }
 
-fun detectInstallSource(context: Context): InstallSource {
-    val installer = runCatching {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            context.packageManager.getInstallSourceInfo(context.packageName).installingPackageName
-        } else {
-            @Suppress("DEPRECATION")
-            context.packageManager.getInstallerPackageName(context.packageName)
-        }
-    }.getOrNull()
-    return if (installer == "com.android.vending") InstallSource.GOOGLE_PLAY else InstallSource.OTHER
-}
+fun detectInstallSource(context: Context): InstallSource =
+    if (AzUpdateChecker.channel(context) == AzUpdateChannel.PLAY) InstallSource.GOOGLE_PLAY else InstallSource.OTHER
 
 data class GitHubUpdate(val versionName: String, val downloadUrl: String)
 
-private const val GITHUB_RELEASES_URL = "https://api.github.com/repos/HereLiesAz/lamplight/releases"
 private val VERSION_CODE_LINE = Regex("""version_code:\s*(\d+)""")
 private val VERSION_NAME_LINE = Regex("""version_name:\s*(\S+)""")
 
@@ -46,42 +36,29 @@ suspend fun fetchGitHubUpdate(context: Context): GitHubUpdate? = withContext(Dis
     runCatching {
         val installedVersionCode = installedVersionCode(context) ?: return@runCatching null
 
-        val connection = URL(GITHUB_RELEASES_URL).openConnection() as HttpURLConnection
-        val body = try {
-            connection.connectTimeout = 10_000
-            connection.readTimeout = 10_000
-            connection.requestMethod = "GET"
-            connection.setRequestProperty("Accept", "application/vnd.github+json")
-            // GitHub's API rejects unauthenticated requests with no User-Agent header.
-            connection.setRequestProperty("User-Agent", "Lamplight-Android-App")
-            connection.inputStream.bufferedReader().use { it.readText() }
-        } finally {
-            connection.disconnect()
+        val feed = AzUpdateChecker.readGitHubReleases(
+            context, "HereLiesAz/lamplight", includePrereleases = true,
+        ) as? AzGitHubFeed.Loaded ?: return@runCatching null
+
+        // Legacy releases publish version_code/version_name; newer grouped releases carry
+        // the exact four-part build in the APK filename. GitHub versionCode equals its build.
+        val candidates = feed.releases.flatMap { release ->
+            val code = VERSION_CODE_LINE.find(release.notes)?.groupValues?.get(1)?.toLongOrNull()
+            val version = VERSION_NAME_LINE.find(release.notes)?.groupValues?.get(1)
+            if (code != null && version != null) {
+                val asset = release.assets.maxByOrNull { it.createdAt.orEmpty() }
+                if (asset != null && code > installedVersionCode) listOf(code to GitHubUpdate(version, asset.downloadUrl))
+                else emptyList()
+            } else {
+                release.assets.mapNotNull { asset ->
+                    val name = Regex("""(?<![0-9.])([0-9]+(?:\.[0-9]+){3})(?![0-9.])""").find(asset.name)
+                        ?.groupValues?.get(1) ?: return@mapNotNull null
+                    val build = name.substringAfterLast('.').toLongOrNull() ?: return@mapNotNull null
+                    if (build > installedVersionCode) build to GitHubUpdate(name, asset.downloadUrl) else null
+                }
+            }
         }
-
-        val releases = JSONArray(body)
-        if (releases.length() == 0) return@runCatching null
-        val latest = releases.getJSONObject(0)
-        val notes = latest.optString("body")
-
-        val remoteVersionCode = VERSION_CODE_LINE.find(notes)?.groupValues?.get(1)?.toLongOrNull()
-            ?: return@runCatching null
-        if (remoteVersionCode <= installedVersionCode) return@runCatching null
-
-        val assets = latest.optJSONArray("assets") ?: return@runCatching null
-        // By created_at, not array order or first-match: CI's asset filename is meant to stay
-        // stable so --clobber replaces it every build, but if a release ever does carry more
-        // than one .apk (a transitional period, a manual upload), this must not silently pick
-        // a stale one -- ISO-8601 timestamps sort correctly as plain strings.
-        val apkUrl = (0 until assets.length())
-            .map { assets.getJSONObject(it) }
-            .filter { it.optString("name").endsWith(".apk") }
-            .maxByOrNull { it.optString("created_at") }
-            ?.optString("browser_download_url")
-            ?: return@runCatching null
-
-        val versionName = VERSION_NAME_LINE.find(notes)?.groupValues?.get(1) ?: latest.optString("tag_name")
-        GitHubUpdate(versionName = versionName, downloadUrl = apkUrl)
+        candidates.maxByOrNull { it.first }?.second
     }.getOrNull()
 }
 

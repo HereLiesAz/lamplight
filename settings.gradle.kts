@@ -13,6 +13,10 @@ dependencyResolutionManagement {
     // silently never searches the project-added repo at all.
     repositoriesMode.set(RepositoriesMode.PREFER_PROJECT)
     repositories {
+        exclusiveContent {
+            forRepository { maven { url = uri("https://raw.githubusercontent.com/HereLiesAz/AzNavRail/update-maven/") } }
+            filter { includeModule("com.github.HereLiesAz.AzNavRail", "aznavrail-updates-compat") }
+        }
         google()
         mavenCentral()
     }
