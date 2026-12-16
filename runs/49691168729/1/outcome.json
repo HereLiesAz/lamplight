@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/lamplight",
+  "repository_id": "1347018402",
+  "workflow_path": ".github/workflows/android-github-release.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "49691168729",
+  "attempt": "1",
+  "created_at": "2026-12-16T01:16:03Z",
+  "conclusion": "success",
+  "target_sha": "65738e7fb03c021f18990489971d38af75359ea7",
+  "target_ref": "main",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 119176,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 119176,
+        "sha": "924cc28b2ebbf6eedaa67e708466bdc7bb45a5f3"
+      }
+    ]
+  }
+}
