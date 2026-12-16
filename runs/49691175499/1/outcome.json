@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/lamplight",
+  "repository_id": "1347018402",
+  "workflow_path": ".github/workflows/android-play-release.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "49691175499",
+  "attempt": "1",
+  "created_at": "2026-12-16T01:16:06Z",
+  "conclusion": "failure",
+  "target_sha": "65738e7fb03c021f18990489971d38af75359ea7",
+  "target_ref": "main",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 161275,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 161275,
+        "sha": "8596552f6d5a156cb5731b47f35796ef46e892e0"
+      }
+    ]
+  }
+}
